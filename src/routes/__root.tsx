@@ -9,9 +9,9 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "SHAKTI FMCG · Shiv Shakti" },
+      { title: "SHAKTI · Shiv Shakti" },
       { name: "theme-color", content: "#8C3A12" },
-      { name: "description", content: "SHAKTI FMCG, powered by Shiv Shakti. GST billing, live stock and dot-matrix invoices for distributors." },
+      { name: "description", content: "SHAKTI, powered by Shiv Shakti. Company billing, live stock and invoices for distributors worldwide." },
     ],
     links: [
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
@@ -22,12 +22,12 @@ export const Route = createRootRoute({
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Noto+Sans+Devanagari:wght@400;500;600&family=Noto+Serif+Devanagari:wght@600&family=Outfit:wght@400;500;600&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Noto+Naskh+Arabic:wght@500;600&family=Noto+Sans+Devanagari:wght@400;500;600&family=Noto+Sans+JP:wght@500&family=Noto+Sans+SC:wght@500&family=Noto+Serif+Devanagari:wght@600&family=Outfit:wght@400;500;600&display=swap",
       },
     ],
   }),
   component: () => (
-    <html lang="hi" suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>

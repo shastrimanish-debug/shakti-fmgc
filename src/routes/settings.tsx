@@ -9,6 +9,8 @@ import { explain } from "@/lib/i18n";
 import { readOutbox } from "@/lib/offline";
 import { THEMES, usePrefs, type Theme } from "@/lib/prefs";
 import { setMemberRole, updateCompany } from "@/lib/shakti-api";
+import { COUNTRIES } from "@/lib/world";
+import { LangMenu } from "@/components/lang-menu";
 
 export const Route = createFileRoute("/settings")({
   component: () => (
@@ -19,7 +21,7 @@ export const Route = createFileRoute("/settings")({
 });
 
 function SettingsPage() {
-  const { tx, lang, theme, setTheme, setLang, cols, setCols } = usePrefs();
+  const { tx, lang, theme, setTheme, cols, setCols } = usePrefs();
   const { company, role, members, reload } = useFirm();
   const { queued, flush } = useSync();
   const queryClient = useQueryClient();
@@ -27,7 +29,10 @@ function SettingsPage() {
     name: company.name,
     legalName: company.legalName,
     gstin: company.gstin,
+    country: company.country || "IN",
+    currency: company.currency || "INR",
     stateCode: company.stateCode,
+    region: company.country === "IN" ? "" : company.stateName,
     address: company.address,
     phone: company.phone,
     email: company.email,
@@ -65,21 +70,18 @@ function SettingsPage() {
           ))}
         </div>
       </section>
-      <section className="grid gap-3 sm:grid-cols-2">
-        <div>
-          <h2 className="font-display text-xl">{tx("langTitle")}</h2>
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <Button variant={lang === "hi" ? "primary" : "line"} onClick={() => setLang("hi")}>{tx("hi")}</Button>
-            <Button variant={lang === "en" ? "primary" : "line"} onClick={() => setLang("en")}>{tx("en")}</Button>
-          </div>
+      <section>
+        <h2 className="font-display text-xl">{tx("langTitle")}</h2>
+        <div className="mt-3 max-w-md">
+          <LangMenu />
         </div>
-        <div>
-          <h2 className="font-display text-xl">{tx("printerTitle")}</h2>
-          <p className="mt-1 text-sm text-muted">{tx("printerHelp")}</p>
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <Button variant={cols === 80 ? "primary" : "line"} onClick={() => setCols(80)}>{tx("cols80")}</Button>
-            <Button variant={cols === 136 ? "primary" : "line"} onClick={() => setCols(136)}>{tx("cols136")}</Button>
-          </div>
+      </section>
+      <section>
+        <h2 className="font-display text-xl">{tx("printerTitle")}</h2>
+        <p className="mt-1 text-sm text-muted">{tx("printerHelp")}</p>
+        <div className="mt-2 grid max-w-md grid-cols-2 gap-2">
+          <Button variant={cols === 80 ? "primary" : "line"} onClick={() => setCols(80)}>{tx("cols80")}</Button>
+          <Button variant={cols === 136 ? "primary" : "line"} onClick={() => setCols(136)}>{tx("cols136")}</Button>
         </div>
       </section>
       <section className="rounded-xl border border-line bg-surface p-4">
@@ -127,16 +129,41 @@ function SettingsPage() {
             <Field label={tx("firmName")}><TextInput value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></Field>
             <Field label={tx("legalName")}><TextInput value={form.legalName} onChange={(event) => setForm({ ...form, legalName: event.target.value })} /></Field>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label={tx("gstin")}><TextInput value={form.gstin} onChange={(event) => setForm({ ...form, gstin: event.target.value.toUpperCase() })} /></Field>
+              <Field label={tx("country")}>
+                <SelectInput value={form.country} onChange={(event) => {
+                  const country = event.target.value;
+                  const known = COUNTRIES.find((item) => item.code === country);
+                  setForm({ ...form, country, currency: known?.currency ?? form.currency });
+                }}>
+                  {COUNTRIES.map((country) => <option key={country.code} value={country.code}>{country.name}</option>)}
+                </SelectInput>
+              </Field>
+              <Field label={tx("currency")}>
+                <SelectInput value={form.currency} onChange={(event) => setForm({ ...form, currency: event.target.value })}>
+                  {[...new Set(COUNTRIES.map((country) => country.currency))].sort().map((code) => <option key={code} value={code}>{code}</option>)}
+                </SelectInput>
+              </Field>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label={form.country === "IN" ? tx("gstin") : tx("taxId")}><TextInput value={form.gstin} onChange={(event) => setForm({ ...form, gstin: event.target.value.toUpperCase() })} /></Field>
               <Field label={tx("prefix")}><TextInput value={form.prefix} onChange={(event) => setForm({ ...form, prefix: event.target.value.toUpperCase() })} /></Field>
             </div>
-            <Field label={tx("state")}>
-              <SelectInput value={form.stateCode} onChange={(event) => setForm({ ...form, stateCode: event.target.value })}>
-                {STATES.map((state) => <option key={state.code} value={state.code}>{state.name}</option>)}
-              </SelectInput>
-            </Field>
+            {form.country === "IN" ? (
+              <Field label={tx("state")}>
+                <SelectInput value={form.stateCode} onChange={(event) => setForm({ ...form, stateCode: event.target.value })}>
+                  {STATES.map((state) => <option key={state.code} value={state.code}>{state.name}</option>)}
+                </SelectInput>
+              </Field>
+            ) : (
+              <Field label={tx("region")}>
+                <TextInput value={form.region} onChange={(event) => setForm({ ...form, region: event.target.value })} />
+              </Field>
+            )}
             <Field label={tx("address")}><TextInput value={form.address} onChange={(event) => setForm({ ...form, address: event.target.value })} /></Field>
-            <Field label={tx("phone")}><TextInput value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} /></Field>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label={tx("phone")}><TextInput value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} /></Field>
+              <Field label={tx("email")}><TextInput value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></Field>
+            </div>
             <Button type="submit">{tx("update")}</Button>
           </form>
         ) : (

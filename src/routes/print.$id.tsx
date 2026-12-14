@@ -135,7 +135,7 @@ function Sum({ label, value }: { label: string; value: string }) {
 
 function toDoc(
   invoice: NonNullable<Awaited<ReturnType<typeof getInvoice>>>,
-  company: { name: string; legalName: string; gstin: string; address: string; phone: string; stateName: string; stateCode: string },
+  company: { name: string; legalName: string; gstin: string; address: string; phone: string; stateName: string; stateCode: string; currency: string },
 ): PrintDoc {
   return {
     firm: company.name,
@@ -163,13 +163,13 @@ function toDoc(
       taxable: inrPlain(line.taxablePaise),
       amount: inrPlain(line.taxablePaise + line.cgstPaise + line.sgstPaise + line.igstPaise),
     })),
-    taxable: `Rs ${inrPlain(invoice.subtotalPaise - invoice.discountPaise)}`,
-    cgst: `Rs ${inrPlain(invoice.cgstPaise)}`,
-    sgst: `Rs ${inrPlain(invoice.sgstPaise)}`,
-    igst: `Rs ${inrPlain(invoice.igstPaise)}`,
-    round: `Rs ${inrPlain(invoice.roundPaise)}`,
-    total: `Rs ${inrPlain(invoice.totalPaise)}`,
-    words: amountInWords(invoice.totalPaise),
+    taxable: `${company.currency} ${inrPlain(invoice.subtotalPaise - invoice.discountPaise)}`,
+    cgst: `${company.currency} ${inrPlain(invoice.cgstPaise)}`,
+    sgst: `${company.currency} ${inrPlain(invoice.sgstPaise)}`,
+    igst: `${company.currency} ${inrPlain(invoice.igstPaise)}`,
+    round: `${company.currency} ${inrPlain(invoice.roundPaise)}`,
+    total: `${company.currency} ${inrPlain(invoice.totalPaise)}`,
+    words: amountInWords(invoice.totalPaise, company.currency),
     notes: invoice.notes,
   };
 }

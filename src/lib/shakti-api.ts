@@ -14,6 +14,7 @@ import {
   type LineInput,
 } from "@/lib/domain";
 import { POST_INVOICE_SQL } from "@/lib/invoice-sql";
+import { countryOf, currencyOf } from "@/lib/world";
 
 type Scope = {
   userId: string;
@@ -25,6 +26,8 @@ type Scope = {
   gstin: string;
   stateCode: string;
   stateName: string;
+  country: string;
+  currency: string;
   address: string;
   phone: string;
   email: string;
@@ -75,6 +78,8 @@ async function scopeOf(userId: string): Promise<Scope | null> {
     gstin: string;
     state_code: string;
     state_name: string;
+    country_code: string;
+    currency: string;
     address: string;
     phone: string;
     email: string;
@@ -84,6 +89,7 @@ async function scopeOf(userId: string): Promise<Scope | null> {
   }>`
     select m.user_id, m.role, m.display_name,
            c.id, c.name, c.legal_name, c.gstin, c.state_code, c.state_name,
+           c.country_code, c.currency,
            c.address, c.phone, c.email, c.invoice_prefix, c.join_code, c.sync_rev
     from members m
     join companies c on c.id = m.company_id
@@ -102,6 +108,8 @@ async function scopeOf(userId: string): Promise<Scope | null> {
     gstin: row.gstin,
     stateCode: row.state_code,
     stateName: row.state_name,
+    country: row.country_code || "IN",
+    currency: row.currency || "INR",
     address: row.address,
     phone: row.phone,
     email: row.email,
@@ -125,6 +133,8 @@ function companyView(scope: Scope) {
     gstin: scope.gstin,
     stateCode: scope.stateCode,
     stateName: scope.stateName,
+    country: scope.country,
+    currency: scope.currency,
     address: scope.address,
     phone: scope.phone,
     email: scope.email,
@@ -138,15 +148,32 @@ async function bump(sql: Sql, companyId: string) {
   await sql`update companies set sync_rev = sync_rev + 1 where id = ${companyId}`;
 }
 
-function gstinOf(value: unknown): string {
-  const gstin = str(value, 15).toUpperCase();
-  if (gstin && !GSTIN_RE.test(gstin)) throw new Error("BAD_GSTIN");
-  return gstin;
+function taxIdOf(value: unknown, country: string): string {
+  const raw = str(value, 20).toUpperCase();
+  if (!raw) return "";
+  if (country === "IN") {
+    if (!GSTIN_RE.test(raw)) throw new Error("BAD_GSTIN");
+    return raw;
+  }
+  if (!/^[A-Z0-9][A-Z0-9./-]{1,19}$/.test(raw)) throw new Error("BAD_GSTIN");
+  return raw;
+}
+
+function placeOf(country: string, stateCode: unknown, region: unknown): { code: string; name: string } {
+  if (country === "IN") {
+    const code = str(stateCode, 2) || "09";
+    const name = stateName(code);
+    if (name === code) throw new Error("required");
+    return { code, name };
+  }
+  const name = str(region, 80) || str(stateCode, 80) || "—";
+  const code = name.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12) || "XX";
+  return { code, name };
 }
 
 function prefixOf(value: unknown): string {
-  const prefix = str(value, 8).toUpperCase().replace(/[^A-Z]/g, "").slice(0, 6);
-  return prefix || "SS";
+  const prefix = str(value, 8).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+  return prefix || "INV";
 }
 
 function codeOf(): string {
@@ -191,10 +218,10 @@ export const createCompany = createServerFn({ method: "POST" })
     const name = str(data.name, 80);
     if (name.length < 2) throw new Error("required");
     const legal = str(data.legalName, 120) || name;
-    const gstin = gstinOf(data.gstin);
-    const stateCode = str(data.stateCode, 2) || "09";
-    const known = stateName(stateCode);
-    if (known === stateCode && stateCode !== "00") throw new Error("required");
+    const country = countryOf(str(data.country, 2))?.code ?? "US";
+    const currency = currencyOf(str(data.currency, 3), countryOf(country)?.currency ?? "USD");
+    const gstin = taxIdOf(data.gstin, country);
+    const place = placeOf(country, data.stateCode, data.region);
     const sql = await getSql();
     let joinCode = codeOf();
     for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -205,10 +232,10 @@ export const createCompany = createServerFn({ method: "POST" })
     const id = crypto.randomUUID();
     await sql`
       insert into companies (
-        id, name, legal_name, gstin, state_code, state_name, address, phone, email,
+        id, name, legal_name, gstin, state_code, state_name, country_code, currency, address, phone, email,
         invoice_prefix, join_code, created_by
       ) values (
-        ${id}, ${name}, ${legal}, ${gstin}, ${stateCode}, ${known},
+        ${id}, ${name}, ${legal}, ${gstin}, ${place.code}, ${place.name}, ${country}, ${currency},
         ${str(data.address, 200)}, ${str(data.phone, 20)}, ${str(data.email, 80)},
         ${prefixOf(data.prefix)}, ${joinCode}, ${context.userId}
       )
@@ -270,15 +297,19 @@ export const updateCompany = createServerFn({ method: "POST" })
     allow(scope.role, []);
     const name = str(data.name, 80);
     if (name.length < 2) throw new Error("required");
-    const stateCode = str(data.stateCode, 2);
+    const country = countryOf(str(data.country, 2))?.code ?? scope.country ?? "US";
+    const currency = currencyOf(str(data.currency, 3), countryOf(country)?.currency ?? scope.currency);
+    const place = placeOf(country, data.stateCode, data.region || data.stateName);
     const sql = await getSql();
     await sql`
       update companies set
         name = ${name},
         legal_name = ${str(data.legalName, 120) || name},
-        gstin = ${gstinOf(data.gstin)},
-        state_code = ${stateCode},
-        state_name = ${stateName(stateCode)},
+        gstin = ${taxIdOf(data.gstin, country)},
+        state_code = ${place.code},
+        state_name = ${place.name},
+        country_code = ${country},
+        currency = ${currency},
         address = ${str(data.address, 200)},
         phone = ${str(data.phone, 20)},
         email = ${str(data.email, 80)},
@@ -619,8 +650,8 @@ export const saveParty = createServerFn({ method: "POST" })
     const sql = await getSql();
     const id = str(data.id, 80) || crypto.randomUUID();
     const existing = await sql`select id from parties where id = ${id} and company_id = ${scope.companyId}`;
-    const gstin = gstinOf(data.gstin);
-    const stateCode = str(data.stateCode, 2);
+    const gstin = taxIdOf(data.gstin, scope.country);
+    const stateCode = str(data.stateCode, 40);
     const phone = str(data.phone, 20);
     const address = str(data.address, 200);
     const opening = int(data.openingPaise, -100_000_000_00, 100_000_000_00);
@@ -1109,10 +1140,10 @@ export const askChitra = createServerFn({ method: "POST" })
     const system = [
       "You are Chitra, the desk assistant for SHAKTI FMCG, powered by Shiv Shakti.",
       "Help a wholesale FMCG distributor with GST billing, stock and collections.",
-      "Reply in the user's language (Hindi or English), in short plain sentences. No markdown tables.",
+      "Reply in the same language the user writes in. Short plain sentences. No markdown tables.",
       "Use only the snapshot numbers. Never invent stock, tax or money figures.",
       "If the snapshot does not contain the answer, say so.",
-      `Firm: ${scope.name}, GSTIN ${scope.gstin || "unregistered"}, state ${scope.stateName}.`,
+      `Company: ${scope.name}, tax id ${scope.gstin || "unregistered"}, ${scope.country}, ${scope.currency}, place ${scope.stateName}.`,
       `Today sales paise ${num(todayRow[0]?.total)} across ${num(todayRow[0]?.bills)} bills. Month paise ${num(monthRow[0]?.total)}. Outstanding paise ${num(dueRow[0]?.due)}.`,
       `Low stock: ${low || "none"}.`,
       "Intra-state bills split GST into equal CGST and SGST. Inter-state bills use IGST. Rates in this firm are 0, 5, 12, 18 or 28.",

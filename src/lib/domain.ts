@@ -72,10 +72,17 @@ export function fiscalLabel(isoDate: string): string {
   return `${String(start).slice(2)}-${String((start + 1) % 100).padStart(2, "0")}`;
 }
 
+let activeCurrency = "INR";
+
+export function setActiveCurrency(code: string) {
+  const next = String(code || "INR").toUpperCase();
+  if (/^[A-Z]{3}$/.test(next)) activeCurrency = next;
+}
+
 export function inr(paise: number): string {
-  return new Intl.NumberFormat("en-IN", {
+  return new Intl.NumberFormat("en", {
     style: "currency",
-    currency: "INR",
+    currency: activeCurrency,
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format((paise || 0) / 100);
@@ -230,14 +237,39 @@ function indianWords(n: number): string {
   return parts.join(" ");
 }
 
-export function amountInWords(paise: number): string {
+function intlWords(n: number): string {
+  if (n === 0) return "Zero";
+  const scales = [
+    [1_000_000_000, "Billion"],
+    [1_000_000, "Million"],
+    [1000, "Thousand"],
+  ] as const;
+  const parts: string[] = [];
+  let rest = n;
+  for (const [size, label] of scales) {
+    const chunk = Math.floor(rest / size);
+    if (chunk) {
+      parts.push(`${under1000(chunk)} ${label}`);
+      rest %= size;
+    }
+  }
+  if (rest) parts.push(under1000(rest));
+  return parts.join(" ");
+}
+
+export function amountInWords(paise: number, currency = activeCurrency): string {
   const sign = paise < 0 ? "Minus " : "";
   const abs = Math.abs(Math.round(paise));
-  const rupees = Math.floor(abs / 100);
-  const paisa = abs % 100;
-  const rs = indianWords(rupees);
-  if (!paisa) return `${sign}Rupees ${rs} Only`;
-  return `${sign}Rupees ${rs} and ${indianWords(paisa)} Paise Only`;
+  const major = Math.floor(abs / 100);
+  const minor = abs % 100;
+  if (currency === "INR") {
+    const rs = indianWords(major);
+    if (!minor) return `${sign}Rupees ${rs} Only`;
+    return `${sign}Rupees ${rs} and ${indianWords(minor)} Paise Only`;
+  }
+  const words = intlWords(major);
+  if (!minor) return `${sign}${currency} ${words} Only`;
+  return `${sign}${currency} ${words} and ${minor}/100 Only`;
 }
 
 export function formatInDate(iso: string): string {

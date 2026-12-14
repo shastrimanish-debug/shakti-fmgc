@@ -64,7 +64,7 @@ function Parties() {
           <article key={party.id} className="grid gap-2 rounded-xl border border-line bg-surface p-3 sm:grid-cols-[1fr_auto] sm:items-center">
             <div>
               <p className="font-medium">{party.name}</p>
-              <p className="text-sm text-muted">{party.kind === "supplier" ? tx("supplier") : tx("customer")} · {party.gstin || tx("unreg")} · {stateName(party.stateCode)}</p>
+              <p className="text-sm text-muted">{party.kind === "supplier" ? tx("supplier") : tx("customer")} · {party.gstin || tx("unreg")} · {company.country === "IN" ? stateName(party.stateCode) : party.stateCode}</p>
             </div>
             <div className="flex items-center gap-3">
               <p className="tabular-nums">{inr(party.balancePaise)}</p>
@@ -94,12 +94,18 @@ function Parties() {
               </SelectInput>
             </Field>
             <Field label={tx("party")}><TextInput required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></Field>
-            <Field label={tx("gstin")}><TextInput value={form.gstin} onChange={(event) => setForm({ ...form, gstin: event.target.value.toUpperCase() })} placeholder={tx("gstinPh")} /></Field>
-            <Field label={tx("state")}>
-              <SelectInput value={form.stateCode} onChange={(event) => setForm({ ...form, stateCode: event.target.value })}>
-                {STATES.map((state) => <option key={state.code} value={state.code}>{state.name}</option>)}
-              </SelectInput>
-            </Field>
+            <Field label={company.country === "IN" ? tx("gstin") : tx("taxId")}><TextInput value={form.gstin} onChange={(event) => setForm({ ...form, gstin: event.target.value.toUpperCase() })} placeholder={tx("optional")} /></Field>
+            {company.country === "IN" ? (
+              <Field label={tx("state")}>
+                <SelectInput value={form.stateCode} onChange={(event) => setForm({ ...form, stateCode: event.target.value })}>
+                  {STATES.map((state) => <option key={state.code} value={state.code}>{state.name}</option>)}
+                </SelectInput>
+              </Field>
+            ) : (
+              <Field label={tx("region")}>
+                <TextInput value={form.stateCode} onChange={(event) => setForm({ ...form, stateCode: event.target.value })} />
+              </Field>
+            )}
             <Field label={tx("phone")}><TextInput value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} /></Field>
             <Field label={tx("address")}><TextInput value={form.address} onChange={(event) => setForm({ ...form, address: event.target.value })} /></Field>
             <Field label={tx("opening")}><TextInput inputMode="decimal" value={form.opening} onChange={(event) => setForm({ ...form, opening: event.target.value })} placeholder={tx("openingPh")} /></Field>

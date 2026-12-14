@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: "Outfit", "Noto Sans Devanagari", system-ui, sans-serif;
-  --font-display: "Fraunces", "Noto Serif Devanagari", Georgia, serif;
+  --font-sans: "Outfit", "Noto Sans Devanagari", "Noto Naskh Arabic", "Noto Sans SC", "Noto Sans JP", system-ui, sans-serif;
+  --font-display: "Fraunces", "Noto Serif Devanagari", "Noto Naskh Arabic", "Noto Sans SC", Georgia, serif;
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
@@ -185,6 +185,18 @@
 }
 .press:active { transform: scale(0.98); }
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+html[dir="rtl"] .shell-side {
+  left: auto;
+  right: 0;
+  border-right-width: 0;
+  border-left-width: 1px;
+}
+@media (min-width: 768px) {
+  html[dir="rtl"] .shell-main {
+    padding-left: 1.5rem;
+    padding-right: 16rem;
+  }
+}
 .dot-preview {
   font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   font-size: 11px;

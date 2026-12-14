@@ -16,13 +16,15 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { toast } from "sonner";
 import { UserButton, RedirectToSignIn } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
-import { STATES } from "@/lib/domain";
+import { STATES, setActiveCurrency } from "@/lib/domain";
 import { explain } from "@/lib/i18n";
 import { readOutbox } from "@/lib/offline";
 import { flushOutbox } from "@/lib/flush";
 import { usePrefs } from "@/lib/prefs";
+import { COUNTRIES } from "@/lib/world";
 import { createCompany, getPulse, getWorkspace, joinCompany } from "@/lib/shakti-api";
 import { Button, Field, SelectInput, TextInput } from "@/components/ui";
+import { LangMenu } from "@/components/lang-menu";
 import { cn } from "@/lib/cn";
 
 type Company = NonNullable<Awaited<ReturnType<typeof getWorkspace>>["company"]>;
@@ -53,13 +55,19 @@ export function can(role: string, roles: string[]) {
   return role === "owner" || roles.includes(role);
 }
 
+function Mark({ className }: { className: string }) {
+  const { lang } = usePrefs();
+  const devanagari = lang === "hi" || lang === "mr" || lang === "ne";
+  return <p className={className}>{devanagari ? "शक्ति" : "SHAKTI"}</p>;
+}
+
 function Boot() {
   const { tx } = usePrefs();
   return (
     <main className="grid min-h-screen place-items-center bg-bg px-6 text-center text-ink">
       <div>
-        <p className="font-display text-5xl">शक्ति</p>
-        <p className="mt-2 text-sm tracking-[0.18em] text-muted">SHAKTI FMCG</p>
+        <Mark className="font-display text-5xl" />
+        <p className="mt-2 text-sm tracking-[0.18em] text-muted">{tx("powered")}</p>
         <p className="mt-4 text-sm text-muted">{tx("boot")}</p>
       </div>
     </main>
@@ -105,11 +113,15 @@ function FirmGate({ children, chrome }: { children: ReactNode; chrome: boolean }
   };
   return (
     <FirmCtx.Provider value={firm}>
-      <LiveSync>
-        {chrome ? <Frame>{children}</Frame> : children}
-      </LiveSync>
+      <MoneyScope currency={firm.company.currency} />
+      <LiveSync>{chrome ? <Frame>{children}</Frame> : children}</LiveSync>
     </FirmCtx.Provider>
   );
+}
+
+function MoneyScope({ currency }: { currency: string }) {
+  setActiveCurrency(currency || "INR");
+  return null;
 }
 
 function LiveSync({ children }: { children: ReactNode }) {
@@ -173,10 +185,9 @@ function Frame({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen bg-bg text-ink">
       <div className="h-1 bg-primary" />
-      <aside className="no-print fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-line bg-surface md:flex">
+      <aside className="shell-side no-print fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-line bg-surface md:flex">
         <div className="px-4 pt-5">
-          <p className="font-display text-3xl leading-none">शक्ति</p>
-          <p className="mt-1 text-xs tracking-[0.16em] text-muted">SHAKTI FMCG</p>
+          <Mark className="font-display text-3xl leading-none" />
           <p className="mt-1 text-xs text-muted">{tx("powered")}</p>
           <p className="mt-4 truncate text-sm font-medium">{company.name}</p>
         </div>
@@ -206,12 +217,12 @@ function Frame({ children }: { children: ReactNode }) {
       </aside>
       <header className="no-print sticky top-0 z-20 flex h-14 items-center justify-between border-b border-line bg-surface px-4 md:hidden">
         <div>
-          <p className="font-display text-xl leading-none">शक्ति</p>
+          <Mark className="font-display text-xl leading-none" />
           <p className="text-xs text-muted">{company.name}</p>
         </div>
         <SyncPill />
       </header>
-      <main className="mx-auto w-full max-w-6xl px-4 py-4 pb-24 md:py-6 md:pr-6 md:pb-8 md:pl-64">
+      <main className="shell-main mx-auto w-full max-w-6xl px-4 py-4 pb-24 md:py-6 md:pr-6 md:pb-8 md:pl-64">
         {children}
       </main>
       <nav className="no-print safe-bottom fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-surface md:hidden">
@@ -268,19 +279,32 @@ function Onboarding() {
   const queryClient = useQueryClient();
   const [mode, setMode] = useState<"create" | "join">("create");
   const [busy, setBusy] = useState(false);
-  const [seed, setSeed] = useState(true);
-  const [form, setForm] = useState({
-    name: "",
-    legalName: "",
-    gstin: "",
-    stateCode: "09",
-    address: "",
-    phone: "",
-    displayName: "",
-    prefix: "SS",
-    code: "",
+  const [seed, setSeed] = useState(() => {
+    const region = typeof navigator !== "undefined" ? navigator.language.split("-")[1]?.toUpperCase() : "";
+    return region === "IN";
+  });
+  const [form, setForm] = useState(() => {
+    const region = typeof navigator !== "undefined" ? navigator.language.split("-")[1]?.toUpperCase() : "";
+    const known = COUNTRIES.find((country) => country.code === region);
+    const country = known?.code ?? "US";
+    return {
+      name: "",
+      legalName: "",
+      gstin: "",
+      country,
+      currency: known?.currency ?? "USD",
+      stateCode: country === "IN" ? "09" : "",
+      region: "",
+      address: "",
+      phone: "",
+      email: "",
+      displayName: "",
+      prefix: country === "IN" ? "SS" : "INV",
+      code: "",
+    };
   });
   const set = (key: keyof typeof form, value: string) => setForm((prev) => ({ ...prev, [key]: value }));
+  const india = form.country === "IN";
   const submit = async () => {
     setBusy(true);
     try {
@@ -293,9 +317,13 @@ function Onboarding() {
             name: form.name,
             legalName: form.legalName,
             gstin: form.gstin,
+            country: form.country,
+            currency: form.currency,
             stateCode: form.stateCode,
+            region: form.region,
             address: form.address,
             phone: form.phone,
+            email: form.email,
             displayName: form.displayName,
             prefix: form.prefix,
             seed,
@@ -313,11 +341,14 @@ function Onboarding() {
   return (
     <main className="min-h-screen bg-bg px-4 py-8 text-ink">
       <div className="mx-auto grid w-full max-w-3xl gap-6">
-        <header>
-          <p className="font-display text-5xl">शक्ति</p>
-          <p className="mt-1 text-sm tracking-[0.16em] text-muted">SHAKTI FMCG · {tx("powered")}</p>
-          <h1 className="mt-4 font-display text-3xl">{tx("makeFirm")}</h1>
-          <p className="mt-2 max-w-xl text-sm text-muted">{tx("onboardingLead")}</p>
+        <header className="grid gap-4 sm:grid-cols-[1fr_16rem] sm:items-end">
+          <div>
+            <Mark className="font-display text-5xl" />
+            <p className="mt-1 text-sm text-muted">{tx("powered")}</p>
+            <h1 className="mt-4 font-display text-3xl">{tx("makeFirm")}</h1>
+            <p className="mt-2 max-w-xl text-sm text-muted">{tx("onboardingLead")}</p>
+          </div>
+          <LangMenu />
         </header>
         <div className="grid grid-cols-2 gap-2">
           <Button variant={mode === "create" ? "primary" : "line"} onClick={() => setMode("create")}>{tx("createFirm")}</Button>
@@ -346,26 +377,66 @@ function Onboarding() {
                 <TextInput value={form.legalName} onChange={(event) => set("legalName", event.target.value)} />
               </Field>
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label={tx("gstin")}>
-                  <TextInput value={form.gstin} onChange={(event) => set("gstin", event.target.value.toUpperCase())} placeholder={tx("gstinPh")} />
+                <Field label={tx("country")}>
+                  <SelectInput
+                    value={form.country}
+                    onChange={(event) => {
+                      const country = event.target.value;
+                      const known = COUNTRIES.find((item) => item.code === country);
+                      setForm((prev) => ({
+                        ...prev,
+                        country,
+                        currency: known?.currency ?? prev.currency,
+                        prefix: prev.prefix === "SS" || prev.prefix === "INV" ? (country === "IN" ? "SS" : "INV") : prev.prefix,
+                        stateCode: country === "IN" ? prev.stateCode || "09" : "",
+                      }));
+                    }}
+                  >
+                    {COUNTRIES.map((country) => (
+                      <option key={country.code} value={country.code}>{country.name}</option>
+                    ))}
+                  </SelectInput>
+                </Field>
+                <Field label={tx("currency")}>
+                  <SelectInput value={form.currency} onChange={(event) => set("currency", event.target.value)}>
+                    {[...new Set(COUNTRIES.map((country) => country.currency))].sort().map((code) => (
+                      <option key={code} value={code}>{code}</option>
+                    ))}
+                  </SelectInput>
+                </Field>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label={india ? tx("gstin") : tx("taxId")}>
+                  <TextInput value={form.gstin} onChange={(event) => set("gstin", event.target.value.toUpperCase())} placeholder={india ? tx("gstinPh") : tx("optional")} />
                 </Field>
                 <Field label={tx("prefix")}>
                   <TextInput value={form.prefix} onChange={(event) => set("prefix", event.target.value.toUpperCase())} />
                 </Field>
               </div>
-              <Field label={tx("state")}>
-                <SelectInput value={form.stateCode} onChange={(event) => set("stateCode", event.target.value)}>
-                  {STATES.map((state) => (
-                    <option key={state.code} value={state.code}>{state.code} · {state.name}</option>
-                  ))}
-                </SelectInput>
-              </Field>
+              {india ? (
+                <Field label={tx("state")}>
+                  <SelectInput value={form.stateCode} onChange={(event) => set("stateCode", event.target.value)}>
+                    {STATES.map((state) => (
+                      <option key={state.code} value={state.code}>{state.code} · {state.name}</option>
+                    ))}
+                  </SelectInput>
+                </Field>
+              ) : (
+                <Field label={tx("region")}>
+                  <TextInput value={form.region} onChange={(event) => set("region", event.target.value)} placeholder={tx("statePh")} />
+                </Field>
+              )}
               <Field label={tx("address")}>
                 <TextInput value={form.address} onChange={(event) => set("address", event.target.value)} />
               </Field>
-              <Field label={tx("phone")}>
-                <TextInput value={form.phone} onChange={(event) => set("phone", event.target.value)} inputMode="tel" />
-              </Field>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label={tx("phone")}>
+                  <TextInput value={form.phone} onChange={(event) => set("phone", event.target.value)} inputMode="tel" />
+                </Field>
+                <Field label={tx("email")}>
+                  <TextInput value={form.email} onChange={(event) => set("email", event.target.value)} inputMode="email" />
+                </Field>
+              </div>
               <label className="flex items-start gap-3 text-sm">
                 <input type="checkbox" className="mt-1 size-4" checked={seed} onChange={(event) => setSeed(event.target.checked)} />
                 <span>
